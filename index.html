@@ -329,7 +329,7 @@ body.ro #m-imp,body.ro #m-new,body.ro #m-set,body.ro #m-van,body.ro #m-all,body.
 </div></div>
 
 <main class="wrap" id="main"></main>
-<footer class="tk-copy" style="text-align:center;font-size:11px;color:#8a96a3;padding:18px 12px 24px">© 2026 Chayut — All rights reserved · TanKa ทันกะ · v2026-11-28.4</footer>
+<footer class="tk-copy" style="text-align:center;font-size:11px;color:#8a96a3;padding:18px 12px 24px">© 2026 Chayut — All rights reserved · TanKa ทันกะ · v2026-11-28.6</footer>
 <style>@media print{.tk-copy{display:none}}</style>
 <div id="sheetHost"></div>
 <div id="toastHost"></div>
@@ -390,7 +390,7 @@ function pickDay(){
 
 /* ---------- helpers on data ---------- */
 function empByName(n){return S.emps.find(e=>e.name===n)}
-function empOf(r){return (r.eid&&S.emps.find(e=>e.eid===r.eid))||empByName(r.name)}
+function empOf(r){const id=str(r.eid);return (id&&S.emps.find(e=>str(e.eid)===id))||empByName(r.name)}
 
 /* ---------- เส้นทาง (ย้ายมาจาก build_routes.py) ---------- */
 // พิกัดเริ่มต้นของพนักงาน (จาก Google My Maps "บ้านพนักงาน TPAC") — ใช้เติมให้คนที่ยังไม่มีพิกัด
@@ -520,9 +520,11 @@ function pendingHtml(){
   if(p.kind==='shift'){const ro=p.src==='excel'&&S.emps&&S.emps.length?p:null;const shown=ro&&p.onlyKnown?p.people.filter(q=>p.inIds.has(q.eid||q.name)):p.people;
     const roH=ro?`<div class="hint">รายชื่อของรถคันนี้: <b>ตรง ${p.inIds.size} คน</b>${p.outside.length?` · คนนอกรายชื่อ (รถคันอื่น/คนใหม่) ${p.outside.length} คน <label style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" data-act="rosterAll" ${p.onlyKnown?'':'checked'}> รวมเข้ามาด้วย</label>`:''}${p.missing.length?` · <span class="danger">ไม่พบในไฟล์ ${p.missing.length} คน: ${esc(p.missing.join(', '))}</span>`:''}</div>
       ${p.outside.length?`<details class="hint"><summary>ดูคนนอกรายชื่อ ${p.outside.length} คน</summary>${esc(p.outside.map(q=>(q.eid?q.eid+' ':'')+q.name).join(' · '))}</details>`:''}`:'';
+    const noPlace=shown.filter(q=>!(q.place||oldInfo(q).place)).map(q=>q.name);
+    const plH=`<div class="hint">จุดรับ-ส่ง: ใช้ข้อมูลเดิมได้ ${shown.length-noPlace.length}/${shown.length} คน${noPlace.length?` · <span class="danger">ไม่มีจุดรับ: ${esc(noPlace.join(', '))}</span>`:''}</div>`;
     const nm=shown.filter(q=>{const e=(q.eid&&S.emps.find(x=>x.eid===q.eid))||empByName(q.name);return !(e&&e.lat!=null)&&!SEED.some(x=>x[0]===q.eid||x[1]===q.name)}).length;
     return `<div class="banner" style="flex-direction:column;align-items:stretch"><div><b>ตารางกะ — ${shown.length} คน</b>${ro&&p.onlyKnown&&p.outside.length?` <span class="hint">(จากทั้งไฟล์ ${p.people.length} คน)</span>`:''} · เดือน <input type="month" id="p-month" value="${p.monthId}" style="min-height:40px">${p.guessed?' <span class="danger">หาเดือนในไฟล์ไม่เจอ — ตรวจเดือนให้ถูก</span>':''}</div>
-    <div class="hint">ระบบจะแยกคนกะเช้า (1, 1OT, D) / กะดึก (2, 2OT) ให้ทุกวัน · ตัดคนที่ตั้งว่าเดินทางเอง · จัดลำดับรับตามเส้นทางสั้นสุดให้${nm?` · <span class="danger">${nm} คนยังไม่มีพิกัดบ้าน (ปักหมุดได้ในแท็บพนักงานหลังบันทึก)</span>`:''}${exists?' · <span class="danger">จะเขียนทับเดือนนี้ที่มีอยู่</span>':''}</div>${roH}
+    <div class="hint">ระบบจะแยกคนกะเช้า (1, 1OT, D) / กะดึก (2, 2OT) ให้ทุกวัน · ตัดคนที่ตั้งว่าเดินทางเอง · จัดลำดับรับตามเส้นทางสั้นสุดให้${nm?` · <span class="danger">${nm} คนยังไม่มีพิกัดบ้าน (ปักหมุดได้ในแท็บพนักงานหลังบันทึก)</span>`:''}${exists?' · <span class="danger">จะเขียนทับเดือนนี้ที่มีอยู่</span>':''}</div>${roH}${plH}
     <div style="display:flex;gap:8px;justify-content:flex-end"><button class="ghost" data-act="cancelImport">ยกเลิก</button><button class="primary" data-act="confirmImport" style="min-height:44px">${exists?'เขียนทับและบันทึก':'บันทึกเดือนนี้'}</button></div></div>`}
   return `<div class="banner"><div><b>พบข้อมูล ${esc(monthLabel(p.monthId))}</b> — ${Object.keys(p.days).length} วัน · ${ppl.size} คน${exists?` <span class="danger">· จะเขียนทับข้อมูลเดือนนี้ที่มีอยู่ (รวมสถานะขึ้น/ไม่ขึ้นที่บันทึกไว้)</span>`:''}</div>
   <div style="display:flex;gap:8px"><button class="ghost" data-act="cancelImport">ยกเลิก</button><button class="primary" data-act="confirmImport">${exists?'เขียนทับและบันทึก':'บันทึกเดือนนี้'}</button></div></div>`;
@@ -796,8 +798,21 @@ function parseShiftBook(list,fname,forceMonth){
   P.rowsList=list;P.guessed=!got.some(g=>!g.guessed)&&!forceMonth;P.monthId=mid;return P}
 // จับคู่คนในไฟล์กับรายชื่อพนักงานของรถคันนี้: เลขประจำตัว > ชื่อ (ตัดคำนำหน้า/ช่องว่าง)
 const normName=n=>str(n).replace(/^(นางสาว|น\.ส\.|นาง|นาย|ว่าที่\s*ร\.ต\.)\s*/,'').replace(/\s+/g,'');
-function rosterEmp(q){return (q.eid&&S.emps.find(x=>x.eid===q.eid))||S.emps.find(x=>x.name===q.name)||(normName(q.name)&&S.emps.find(x=>normName(x.name)===normName(q.name)))||null}
+function rosterEmp(q){const id=str(q.eid);return (id&&S.emps.find(x=>str(x.eid)===id))||S.emps.find(x=>x.name===q.name)||(normName(q.name)&&S.emps.find(x=>normName(x.name)===normName(q.name)))||null}
 // แยกคนในไฟล์ = ตรงกับรายชื่อ / คนนอกรายชื่อ (รถคันอื่น) และคนในรายชื่อที่ไม่เจอในไฟล์
+// โหลดตารางรายวันของเดือนก่อน ๆ (สูงสุด 3 เดือน ไม่รวมเดือนที่กำลังนำเข้า) ไว้ใช้เป็นข้อมูลเดิม
+async function loadOldDays(skip){S.oldDays=[];if(!db)return;
+  for(const m of S.months.filter(m=>m.id!==skip&&m.id!==S.month).slice(0,3)){
+    const o=await new Promise(res=>{let un=null,done=false;const t=setTimeout(()=>{if(!done){done=true;res({})}},6000);
+      un=db.collection(`months/${m.id}/days`).onSnapshot(snap=>{if(done)return;done=true;clearTimeout(t);const x={};snap.docs.forEach(d=>x[d.id]=clone(d.data()));res(x);setTimeout(()=>un&&un(),0)},()=>{done=true;res({})})});
+    S.oldDays.push(...Object.values(o))}}
+// ข้อมูลเดิมของแต่ละคน: รายชื่อพนักงาน + ตารางรายวันของเดือนที่เปิดอยู่ (เผื่อจุดรับ/เบอร์เก็บไว้แค่ในตารางรายวัน)
+function oldInfo(q){const e=rosterEmp(q);const id=str(q.eid||(e&&e.eid));const nn=normName(q.name),en=e?normName(e.name):'';
+  const o={eid:e?str(e.eid):'',name:e?e.name:'',team:e?e.team||'':'',phone:e?e.phone||'':'',place:e?e.place||'':''};
+  if(!o.place||!o.phone)for(const d of [...Object.values(S.days||{}),...(S.oldDays||[])])for(const s of ['morning','night'])for(const r of d[s]||[]){
+    const hit=(id&&str(r.eid)===id)||(nn&&normName(r.name)===nn)||(en&&normName(r.name)===en);if(!hit)continue;
+    if(!o.place&&r.place)o.place=r.place;if(!o.phone&&r.phone)o.phone=r.phone;if(!o.name)o.name=r.name;if(!o.team&&r.team)o.team=r.team}
+  return o}
 function markRoster(p){const has=S.emps&&S.emps.length;p.inIds=new Set();p.outside=[];
   for(const q of p.people){const e=has?rosterEmp(q):null;if(!has||e){p.inIds.add(q.eid||q.name);if(e&&!q.eid&&e.eid)q.eid=e.eid}else p.outside.push(q)}
   p.missing=has?S.emps.filter(e=>!p.people.some(q=>rosterEmp(q)===e)).map(e=>e.name):[];
@@ -834,13 +849,13 @@ function parseWorkbook(wb,fname){
 }
 // ตารางกะ → อัปเดตรายชื่อพนักงาน (เลขประจำตัว/เบอร์/จุดรับ) + ตัดคนที่เดินทางเอง + จัดลำดับทุกวัน
 function finishShiftImport(p){
-  for(const q of p.people){let e=rosterEmp(q);
+  for(const q of p.people){const o=oldInfo(q);q.place=q.place||o.place;q.phone=q.phone||o.phone;q.team=q.team||o.team;let e=rosterEmp(q);
     if(!e){e={id:empKey(q.eid||q.name),eid:q.eid,name:q.name,team:q.team,phone:q.phone,place:q.place,order:S.emps.length+1,lat:null,lng:null};seedEmp(e);S.emps.push(e)}
     else{Object.assign(e,{eid:q.eid||e.eid,name:e.name&&e.name.length>q.name.length&&normName(e.name).includes(normName(q.name))?e.name:q.name,team:q.team||e.team,phone:q.phone||e.phone,place:q.place||e.place});seedEmp(e)}
     saveEmp(e)}
   // เติมจุดรับ-ส่ง / เบอร์ / ชื่อเต็ม จากรายชื่อพนักงานเดิม (ตารางกะของบริษัทไม่มีข้อมูลพวกนี้)
-  for(const d of Object.values(p.days))for(const s of ['morning','night'])for(const r of d[s]){const e=rosterEmp(r);if(!e)continue;
-    Object.assign(r,{eid:r.eid||e.eid||'',name:e.name||r.name,team:r.team||e.team||'',phone:r.phone||e.phone||'',place:r.place||e.place||''})}
+  for(const d of Object.values(p.days))for(const s of ['morning','night'])for(const r of d[s]){const o=r._o||(r._o=oldInfo(r));
+    Object.assign(r,{eid:str(r.eid)||o.eid,name:o.name||r.name,team:r.team||o.team,phone:r.phone||o.phone,place:r.place||o.place});delete r._o}
   for(const [k,d] of Object.entries(p.days)){for(const s of ['morning','night'])d[s]=d[s].filter(r=>!noRideHit(empOf(r),s,+k))}
   const keep=S.month;S.month=p.monthId;for(const k of Object.keys(p.days)){const sv=S.days;S.days=p.days;optimizeDay(k);S.days=sv}S.month=keep;
 }
@@ -858,7 +873,7 @@ async function onFile(file){
   if(!window.XLSX){toast('โหลดตัวอ่าน Excel ไม่สำเร็จ ลองรีเฟรช');return}
   try{const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});const p=parseWorkbook(wb,file.name);
     if(!p.monthId||!Object.keys(p.days).length){toast('ไม่พบตารางกะในไฟล์นี้ — '+shiftDiag(wb),9000);return}
-    if(p.kind==='shift'){p.src='excel';markRoster(p);if(S.emps&&S.emps.length&&!p.inIds.size)toast('ไม่มีใครในไฟล์ตรงกับรายชื่อพนักงานของรถคันนี้ — ตรวจว่าเลือกรถถูกคัน')}
+    if(p.kind==='shift'){p.src='excel';try{await loadOldDays(p.monthId)}catch{}markRoster(p);if(S.emps&&S.emps.length&&!p.inIds.size)toast('ไม่มีใครในไฟล์ตรงกับรายชื่อพนักงานของรถคันนี้ — ตรวจว่าเลือกรถถูกคัน')}
     S.pending=p;S.tab='day';render();window.scrollTo({top:0});
   }catch(e){toast('อ่านไฟล์ไม่ได้: '+e.message)}
 }
