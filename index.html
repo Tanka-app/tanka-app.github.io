@@ -733,27 +733,54 @@ function newMonth(){
 // ตารางกะรายเดือน: แถวหัวมี "เลขประจำตัว"/"ชื่อ" + แถวเลขวัน 1..31 · รหัส 1/2/1OT/2OT/H/D/DOT
 const EN_M=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
 function findMonth(rows,fname){
-  const txt=[fname||'',...rows.slice(0,6).flat().filter(v=>typeof v==='string')].join(' ');
+  const txt=[fname||'',...rows.slice(0,8).flat().map(v=>typeof v==='number'&&v>40000&&v<60000?(d=>EN_M[d.getUTCMonth()]+' '+d.getUTCFullYear())(new Date(Math.round((v-25569)*864e5))):v).filter(v=>typeof v==='string')].join(' ');
   for(let i=0;i<12;i++){const m=txt.match(new RegExp(TH_M[i]+'\\s*(\\d{4})'));if(m){let y=+m[1];if(y>2400)y-=543;return `${y}-${pad(i+1)}`}}
   const e=txt.match(/(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s\-_]*(\d{2,4})/i);
   if(e){let y=+e[2];if(y<100)y+=2000;return `${y}-${pad(EN_M.indexOf(e[1].toLowerCase())+1)}`}
   return null}
 function parseShiftTable(rows,fname,forceMonth){
-  const hi=rows.findIndex(r=>r&&r.some(v=>typeof v==='string'&&/เลขประจำตัว|รหัสพนักงาน/.test(v)));if(hi<0)return null;
-  const H=rows[hi].map(v=>str(v));const col=re=>H.findIndex(v=>re.test(v));
-  const cId=col(/เลขประจำตัว|รหัสพนักงาน/),cName=col(/ชื่อ/),cTeam=col(/ทีม|กะ/),cPhone=col(/เบอร์|โทร/),cPlace=col(/สถานที่|จุดรับ/);
-  // หาแถวเลขวัน (แถวหัวเองหรือแถวถัดไป)
-  let dayCols={};for(const r of [rows[hi+1]||[],rows[hi]]){const m={};r.forEach((v,c)=>{const n=typeof v==='number'?v:/^\d{1,2}$/.test(str(v))?+str(v):null;if(n>=1&&n<=31&&c!==cId)m[c]=n});if(Object.keys(m).length>=28){dayCols=m;break}}
-  if(!Object.keys(dayCols).length||cName<0)return null;
-  const monthId=forceMonth||findMonth(rows,fname);const days={};const people=[];
+  // อ่านได้หลายรูปแบบ: หัวไทย/อังกฤษ (เลขประจำตัว / ID. CODE / Code / NAME …), หัวตารางผสาน, ทีมเขียนแค่แถวแรก,
+  // คนย้ายกลางเดือน (ชื่อซ้ำ 2 แถว → รวมรหัสเป็นคนเดียว), แถวหมายเหตุท้ายตาราง
+  rows=(rows||[]).map(r=>r||[]);const numOf=v=>typeof v==='number'?v:/^\d{1,2}$/.test(str(v))?+str(v):null;
+  // 1) แถวเลขวัน 1..31
+  let dr=-1,dayCols={};
+  for(let i=0;i<Math.min(rows.length,25)&&dr<0;i++){const m={};let last=0,ok=0;
+    rows[i].forEach((v,c)=>{const n=numOf(v);if(n>=1&&n<=31&&n===last+1){m[c]=n;last=n;ok++}});
+    if(ok>=28){dr=i;dayCols=m}}
+  if(dr<0)return null;
+  const firstDay=Math.min(...Object.keys(dayCols).map(Number));
+  // 2) หัวคอลัมน์ = แถวเลขวัน + 2 แถวก่อนหน้า (รองรับหัวผสาน)
+  const H=[];for(const r of [rows[dr-2]||[],rows[dr-1]||[],rows[dr]]){r.forEach((v,c)=>{if(typeof v==='string'&&v.trim()&&!dayCols[c])H[c]=(H[c]?H[c]+' ':'')+v.trim()})}
+  const data=rows.slice(dr+1);const cand=[];for(let c=0;c<firstDay;c++)cand.push(c);
+  for(let c=0;c<Math.max(...rows.map(r=>r.length));c++)if(c>firstDay&&!dayCols[c])cand.push(c);
+  const byHead=(re,not=[])=>cand.find(c=>H[c]&&re.test(H[c])&&!not.includes(c))??-1;
+  const share=(c,test)=>{const v=data.map(r=>str(r[c])).filter(Boolean);return v.length?v.filter(test).length/v.length:0};
+  const isId=v=>/^\d{4,8}$/.test(v),isThai=v=>/[ก-๙]{2,}/.test(v)&&!/\d{1,2}:\d{2}/.test(v),isPhone=v=>/^0\d{1,2}[-\s]?\d{3}[-\s]?\d{3,4}$/.test(v);
+  let cId=byHead(/เลขประจำตัว|รหัส|\bID\b|ID\.?\s*CODE|EMP|^CODE$|^รหัส$/i);
+  if(cId<0||share(cId,isId)<0.5){const c=cand.filter(c=>share(c,isId)>=0.6).sort((a,b)=>share(b,isId)-share(a,isId))[0];cId=c??-1}
+  let cName=byHead(/ชื่อ|NAME/i,[cId]);
+  if(cName<0||share(cName,isThai)<0.4){const c=cand.filter(c=>c!==cId&&share(c,isThai)>=0.5).sort((a,b)=>share(b,isThai)-share(a,isThai))[0];cName=c??-1}
+  if(cName<0)return null;
+  let cTeam=byHead(/ทีม|TEAM/i,[cId,cName]);if(cTeam<0)cTeam=byHead(/^กะ|SHIFT/i,[cId,cName]);
+  let cPhone=byHead(/เบอร์|โทร|PHONE|MOBILE|TEL/i,[cId,cName]);if(cPhone<0){const c=cand.find(c=>c!==cId&&c!==cName&&share(c,isPhone)>=0.6);cPhone=c??-1}
+  const cPlace=byHead(/สถานที่|จุดรับ|PICK|ที่อยู่/i,[cId,cName,cTeam,cPhone]);
+  // 3) เดือน
+  const monthId=forceMonth||findMonth(rows.slice(0,dr+1),fname);
   const y=monthId?+monthId.slice(0,4):new Date().getFullYear(),mo=monthId?+monthId.slice(5):new Date().getMonth()+1;const nd=new Date(y,mo,0).getDate();
-  for(let i=1;i<=nd;i++)days[pad(i)]={d:i,weekday:TH_D[new Date(y,mo-1,i).getDay()],morning:[],night:[]};
-  for(const r of rows.slice(hi+1)){const id=cId>=0?str(r[cId]):'';const name=str(r[cName]);
-    if(!name||(cId>=0&&!(/^📷/.test(fname||'')&&!id)&&!/^\d{4,}$/.test(id)))continue;
-    const p={eid:id,name,team:cTeam>=0?str(r[cTeam]):'',phone:cPhone>=0?str(r[cPhone]):'',place:cPlace>=0?str(r[cPlace]):'',codes:{}};people.push(p);
-    for(const [c,n] of Object.entries(dayCols)){if(n>nd)continue;const code=str(r[c]).toUpperCase().replace(/\s/g,'');if(!code)continue;p.codes[n]=code;
-      const sh=MORNING_C.has(code)?'morning':NIGHT_C.has(code)?'night':null;if(!sh)continue;
-      days[pad(n)][sh].push({eid:id,name,team:p.team,phone:p.phone,place:p.place,code,ot:/OT$/.test(code),status:'',note:''})}}
+  const days={};for(let i=1;i<=nd;i++)days[pad(i)]={d:i,weekday:TH_D[new Date(y,mo-1,i).getDay()],morning:[],night:[]};
+  const people=[];const byKey={};let team='';
+  const code=v=>str(v).toUpperCase().replace(/\s/g,'').replace(/^OT([12])$/,'$1OT');
+  for(const r of data){if(cTeam>=0&&str(r[cTeam]))team=str(r[cTeam]);
+    const id=cId>=0?str(r[cId]).replace(/\.0$/,''):'';const name=str(r[cName]);if(!name)continue;
+    const codes={};for(const [c,n] of Object.entries(dayCols)){if(n>nd)continue;const k=code(r[c]);if(k&&k.length<=4)codes[n]=k}
+    if(id&&!isId(id))continue;
+    if(!id&&!(isThai(name)&&Object.values(codes).filter(k=>MORNING_C.has(k)||NIGHT_C.has(k)||k==='H'||k==='X').length>=3))continue;
+    const key=id||name;let p=byKey[key];
+    if(!p){p=byKey[key]={eid:id,name,team,phone:cPhone>=0?str(r[cPhone]):'',place:cPlace>=0?str(r[cPlace]):'',codes:{}};people.push(p)}
+    else{if(!p.phone&&cPhone>=0)p.phone=str(r[cPhone]);if(name.length>p.name.length)p.name=name}
+    for(const [n,k] of Object.entries(codes)){if(p.codes[n]&&p.codes[n]!=='H'&&p.codes[n]!=='X')continue;p.codes[n]=k;if(Object.values(codes).length)p.team=team||p.team}}
+  for(const p of people)for(const [n,k] of Object.entries(p.codes)){const sh=MORNING_C.has(k)?'morning':NIGHT_C.has(k)?'night':null;if(!sh)continue;
+    days[pad(+n)][sh].push({eid:p.eid,name:p.name,team:p.team,phone:p.phone,place:p.place,code:k,ot:/OT$/.test(k),status:'',note:''})}
   if(!people.length)return null;
   return {kind:'shift',monthId:monthId||curMonthId(),guessed:!monthId,days,people,rows,fname};
 }
@@ -805,7 +832,7 @@ function parseWorkbook(wb,fname){
 function finishShiftImport(p){
   for(const q of p.people){let e=(q.eid&&S.emps.find(x=>x.eid===q.eid))||empByName(q.name);
     if(!e){e={id:empKey(q.eid||q.name),eid:q.eid,name:q.name,team:q.team,phone:q.phone,place:q.place,order:S.emps.length+1,lat:null,lng:null};seedEmp(e);S.emps.push(e)}
-    else{Object.assign(e,{eid:q.eid||e.eid,name:q.name,team:q.team||e.team,phone:q.phone||e.phone,place:q.place||e.place});seedEmp(e)}
+    else{Object.assign(e,{eid:q.eid||e.eid,name:e.name&&e.name.length>q.name.length&&normName(e.name).includes(normName(q.name))?e.name:q.name,team:q.team||e.team,phone:q.phone||e.phone,place:q.place||e.place});seedEmp(e)}
     saveEmp(e)}
   for(const [k,d] of Object.entries(p.days)){for(const s of ['morning','night'])d[s]=d[s].filter(r=>!noRideHit(empOf(r),s,+k))}
   const keep=S.month;S.month=p.monthId;for(const k of Object.keys(p.days)){const sv=S.days;S.days=p.days;optimizeDay(k);S.days=sv}S.month=keep;
