@@ -329,7 +329,7 @@ body.ro #m-imp,body.ro #m-new,body.ro #m-set,body.ro #m-van,body.ro #m-all,body.
 </div></div>
 
 <main class="wrap" id="main"></main>
-<footer class="tk-copy" style="text-align:center;font-size:11px;color:#8a96a3;padding:18px 12px 24px">© 2026 Chayut — All rights reserved · TanKa ทันกะ</footer>
+<footer class="tk-copy" style="text-align:center;font-size:11px;color:#8a96a3;padding:18px 12px 24px">© 2026 Chayut — All rights reserved · TanKa ทันกะ · v2026-11-28.2</footer>
 <style>@media print{.tk-copy{display:none}}</style>
 <div id="sheetHost"></div>
 <div id="toastHost"></div>
@@ -346,7 +346,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const pad=n=>String(n).padStart(2,'0');
 const clone=o=>JSON.parse(JSON.stringify(o??null));
 const str=v=>v==null?'':String(v).trim();
-function toast(msg){const h=$('#toastHost');h.innerHTML=`<div class="toast" role="status">${esc(msg)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>h.innerHTML='',2600)}
+function toast(msg,ms){const h=$('#toastHost');h.innerHTML=`<div class="toast" role="status">${esc(msg)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>h.innerHTML='',ms||2600)}
 function monthLabel(id){const [y,m]=id.split('-');return `${TH_M[+m-1]} ${y}`}
 function dateOf(dd){const [y,m]=S.month.split('-');return new Date(+y,+m-1,+dd)}
 function empKey(name){let h=0;for(const c of name)h=(h*31+c.codePointAt(0))>>>0;return 'e'+h.toString(36)}
@@ -806,6 +806,10 @@ function markRoster(p){const has=S.emps&&S.emps.length;p.inIds=new Set();p.outsi
 function applyRoster(p){if(!p.onlyKnown||!p.outside||!p.outside.length)return p;
   const out=new Set(p.outside.map(q=>q.eid||q.name));const keep=r=>!out.has(r.eid||r.name);
   p.people=p.people.filter(keep);for(const d of Object.values(p.days))for(const s of ['morning','night'])d[s]=d[s].filter(keep);return p}
+// บอกเหตุผลที่อ่านไม่ได้ (ต่อชีต) ให้ผู้ใช้เห็น
+function shiftDiag(wb){return wb.SheetNames.map(n=>{const rows=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:null,raw:true});
+  const hasDays=rows.slice(0,25).some(r=>{let last=0,ok=0;(r||[]).forEach(v=>{const x=typeof v==='number'?v:/^\d{1,2}$/.test(str(v))?+str(v):null;if(x===last+1){last=x;ok++}});return ok>=28});
+  return `ชีต "${n}": `+(!rows.length?'ว่าง':!hasDays?'ไม่เจอแถวเลขวันที่ 1–31 เรียงกัน':'ไม่เจอคอลัมน์ชื่อพนักงาน')}).join(' · ')}
 function noRideHit(e,sh,day){if(!e||!e.noride)return false;if(e.noride!=='all'&&e.noride!==sh)return false;
   if(e.noFrom&&day<+e.noFrom)return false;if(e.noTo&&day>+e.noTo)return false;return true}
 function parseWorkbook(wb,fname){
@@ -850,7 +854,7 @@ async function writeMonth(id,days){
 async function onFile(file){
   if(!window.XLSX){toast('โหลดตัวอ่าน Excel ไม่สำเร็จ ลองรีเฟรช');return}
   try{const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});const p=parseWorkbook(wb,file.name);
-    if(!p.monthId||!Object.keys(p.days).length){toast('ไม่พบตารางในไฟล์นี้ — ใช้ได้ทั้งไฟล์ตารางกะรายเดือน (มีคอลัมน์เลขประจำตัว + วันที่ 1–31) และไฟล์ตารางรับส่ง');return}
+    if(!p.monthId||!Object.keys(p.days).length){toast('ไม่พบตารางกะในไฟล์นี้ — '+shiftDiag(wb),9000);return}
     if(p.kind==='shift'){p.src='excel';markRoster(p);if(S.emps&&S.emps.length&&!p.inIds.size)toast('ไม่มีใครในไฟล์ตรงกับรายชื่อพนักงานของรถคันนี้ — ตรวจว่าเลือกรถถูกคัน')}
     S.pending=p;S.tab='day';render();window.scrollTo({top:0});
   }catch(e){toast('อ่านไฟล์ไม่ได้: '+e.message)}
