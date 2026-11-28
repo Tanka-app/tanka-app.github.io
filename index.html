@@ -329,7 +329,7 @@ body.ro #m-imp,body.ro #m-new,body.ro #m-set,body.ro #m-van,body.ro #m-all,body.
 </div></div>
 
 <main class="wrap" id="main"></main>
-<footer class="tk-copy" style="text-align:center;font-size:11px;color:#8a96a3;padding:18px 12px 24px">© 2026 Chayut — All rights reserved · TanKa ทันกะ · v2026-11-28.2</footer>
+<footer class="tk-copy" style="text-align:center;font-size:11px;color:#8a96a3;padding:18px 12px 24px">© 2026 Chayut — All rights reserved · TanKa ทันกะ · v2026-11-28.4</footer>
 <style>@media print{.tk-copy{display:none}}</style>
 <div id="sheetHost"></div>
 <div id="toastHost"></div>
@@ -834,10 +834,13 @@ function parseWorkbook(wb,fname){
 }
 // ตารางกะ → อัปเดตรายชื่อพนักงาน (เลขประจำตัว/เบอร์/จุดรับ) + ตัดคนที่เดินทางเอง + จัดลำดับทุกวัน
 function finishShiftImport(p){
-  for(const q of p.people){let e=(q.eid&&S.emps.find(x=>x.eid===q.eid))||empByName(q.name);
+  for(const q of p.people){let e=rosterEmp(q);
     if(!e){e={id:empKey(q.eid||q.name),eid:q.eid,name:q.name,team:q.team,phone:q.phone,place:q.place,order:S.emps.length+1,lat:null,lng:null};seedEmp(e);S.emps.push(e)}
     else{Object.assign(e,{eid:q.eid||e.eid,name:e.name&&e.name.length>q.name.length&&normName(e.name).includes(normName(q.name))?e.name:q.name,team:q.team||e.team,phone:q.phone||e.phone,place:q.place||e.place});seedEmp(e)}
     saveEmp(e)}
+  // เติมจุดรับ-ส่ง / เบอร์ / ชื่อเต็ม จากรายชื่อพนักงานเดิม (ตารางกะของบริษัทไม่มีข้อมูลพวกนี้)
+  for(const d of Object.values(p.days))for(const s of ['morning','night'])for(const r of d[s]){const e=rosterEmp(r);if(!e)continue;
+    Object.assign(r,{eid:r.eid||e.eid||'',name:e.name||r.name,team:r.team||e.team||'',phone:r.phone||e.phone||'',place:r.place||e.place||''})}
   for(const [k,d] of Object.entries(p.days)){for(const s of ['morning','night'])d[s]=d[s].filter(r=>!noRideHit(empOf(r),s,+k))}
   const keep=S.month;S.month=p.monthId;for(const k of Object.keys(p.days)){const sv=S.days;S.days=p.days;optimizeDay(k);S.days=sv}S.month=keep;
 }
