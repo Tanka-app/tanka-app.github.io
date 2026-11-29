@@ -433,7 +433,8 @@ function applyPrec(list,pickup){
   while(ch&&guard++<50){ch=false;for(const [b,a] of rules){const ids=list.map(r=>empOf(r)?.eid||r.eid);const i=ids.indexOf(b),j=ids.indexOf(a);if(i>=0&&j>=0&&i>j){list.splice(j,0,list.splice(i,1)[0]);ch=true}}}
   return list}
 // คน (ไม่รวมคนที่กด "ไม่ขึ้น") ที่มีพิกัด เรียงตามลำดับในรายการ
-function riders(list){const ok=[],miss=[];for(const r of list||[]){if(r.status==='no')continue;(llOf(r)?ok:miss).push(r)}return {ok,miss}}
+const isEx=r=>r&&r.car==='extra';   // ติ๊กขึ้นรถเสริมในใบขอรถ → ไม่อยู่ในรถหลักของกะนั้น
+function riders(list,pick){const ok=[],miss=[];for(const r of list||[]){if(r.status==='no'||(pick&&isEx(r)))continue;(llOf(r)?ok:miss).push(r)}return {ok,miss}}
 function gmapsLinks(pts,a,b){
   const f=p=>p[0].toFixed(6)+','+p[1].toFixed(6);const all=[a,...pts,b];const out=[];let i=0;
   while(i<all.length-1){const seg=all.slice(i,i+11);out.push('https://www.google.com/maps/dir/?api=1&travelmode=driving&origin='+f(seg[0])+'&destination='+f(seg[seg.length-1])+(seg.length>2?'&waypoints='+encodeURIComponent(seg.slice(1,-1).map(f).join('|')):''));i+=seg.length-1}
@@ -445,7 +446,7 @@ function isMarketDay(dd){return S.route.marketOn&&dateOf(dd).getDay()===+S.route
 function mktMin(n){return Math.max(0,2.5*n-2.5)}
 // ขารับ: ใช้ลำดับในรายการ (กดจัดลำดับอัตโนมัติได้) · ตรึงเวลา "ถึงคนแรก"
 function pickupLeg(dd,s){
-  const R=S.route,{A,B,M}=rPts();const L=(S.days[dd]||{})[s]||[];const {ok,miss}=riders(L);
+  const R=S.route,{A,B,M}=rPts();const L=(S.days[dd]||{})[s]||[];const {ok,miss}=riders(L,true);
   if(!A||!B||!ok.length)return {n:0,miss:miss.length};
   const pts=ok.map(llOf),k=R.rf*60/R.speed,mkt=s==='morning'&&isMarketDay(dd)&&M;
   let km=0,t=0;const eta=[0];
@@ -470,7 +471,7 @@ function dropLeg(dd,s){
 }
 // จัดลำดับรับอัตโนมัติ: คนที่มีพิกัดเรียงตามเส้นทางสั้นสุด, คนที่ไม่ขึ้น/ไม่มีพิกัดไปไว้ท้าย
 function optimizeList(L){
-  const {A,B}=rPts();if(!A||!B)return L;const {ok}=riders(L);if(ok.length<2)return [...ok,...L.filter(r=>!ok.includes(r))];
+  const {A,B}=rPts();if(!A||!B)return L;const {ok}=riders(L,true);if(ok.length<2)return [...ok,...L.filter(r=>!ok.includes(r))];
   const ord=applyPrec(solve(ok.map(llOf),A,B).map(i=>ok[i]),true);return [...ord,...L.filter(r=>!ok.includes(r))]}
 function optimizeDay(dd){const d=S.days[dd];if(!d)return;for(const s of ['morning','night'])d[s]=optimizeList(d[s]||[])}
 // เติมเลขประจำตัว/พิกัด/คนเดินทางเอง จากข้อมูลเดิม ให้คนที่ยังไม่มี — คืน true ถ้ามีการเปลี่ยน
@@ -483,7 +484,7 @@ function monthRoutes(){let km=0,trips=0;for(const k of Object.keys(S.days))for(c
 function orderOf(n){const e=empByName(n);return e?e.order:999}
 function dayStats(d){
   const all=[...(d.morning||[]),...(d.night||[])];
-  return {m:(d.morning||[]).length,n:(d.night||[]).length,ot:all.filter(r=>r.ot).length,ride:all.filter(r=>r.status==='ride').length,no:all.filter(r=>r.status==='no').length,total:all.length,back:all.filter(r=>r.back).length,backNeed:all.filter(r=>r.status!=='no').length};
+  return {m:(d.morning||[]).length,n:(d.night||[]).length,ot:all.filter(r=>r.ot).length,ride:all.filter(r=>r.status==='ride').length,no:all.filter(r=>r.status==='no').length,total:all.length,back:all.filter(r=>r.back).length,backNeed:all.filter(r=>r.status!=='no').length,ex:all.filter(isEx).length};
 }
 
 /* ---------- render ---------- */
@@ -542,7 +543,7 @@ function dayView(){
   const d=S.days[S.day];if(!d)return h;
   const dt=dateOf(S.day);const st=dayStats(d);const i=keys.indexOf(S.day);
   h+=`<div class="dayhead"><div><h2>${TH_D[dt.getDay()]} ${+S.day} ${esc(monthLabel(S.month))}${S.day===tdKey?' <span class="pill ok" style="vertical-align:middle">วันนี้</span>':''}</h2>
-    <div class="pills" style="margin-top:6px"><span class="pill">รวม ${st.total} คน</span>${st.ot?`<span class="pill ot">OT ${st.ot}</span>`:''}<span class="pill ok">ขึ้นแล้ว ${st.ride}</span>${st.no?`<span class="pill bad">ไม่ขึ้น ${st.no}</span>`:''}${st.total-st.ride-st.no?`<span class="pill">ยังไม่ยืนยัน ${st.total-st.ride-st.no}</span>`:''}${st.backNeed?`<span class="pill ${st.back>=st.backNeed?'ok':''}">กลับ ${st.back}/${st.backNeed}</span>`:''}</div>
+    <div class="pills" style="margin-top:6px"><span class="pill">รวม ${st.total} คน</span>${st.ot?`<span class="pill ot">OT ${st.ot}</span>`:''}<span class="pill ok">ขึ้นแล้ว ${st.ride}</span>${st.no?`<span class="pill bad">ไม่ขึ้น ${st.no}</span>`:''}${st.ex?`<span class="pill">รถเสริม ${st.ex}</span>`:''}${st.total-st.ride-st.no-st.ex?`<span class="pill">ยังไม่ยืนยัน ${st.total-st.ride-st.no-st.ex}</span>`:''}${st.backNeed?`<span class="pill ${st.back>=st.backNeed?'ok':''}">กลับ ${st.back}/${st.backNeed}</span>`:''}</div>
     <button class="primary btn-form" data-act="form">🗎 ทำใบขอรถ</button></div>
     <div style="display:flex;gap:6px"><button data-act="day" data-day="${keys[i-1]||''}" ${i<=0?'disabled':''} aria-label="วันก่อนหน้า">‹ ก่อนหน้า</button><button data-act="day" data-day="${keys[i+1]||''}" ${i>=keys.length-1?'disabled':''} aria-label="วันถัดไป">ถัดไป ›</button></div></div>`;
   if(!S.mShift){const hr=new Date().getHours();S.mShift=(hr>=5&&hr<17)?'morning':'night'}
@@ -575,12 +576,12 @@ function editFirstT(s){
     const rs=sh.querySelector('#ft-reset');if(rs)rs.onclick=()=>put('')});
 }
 function shiftCard(d,s){
-  const list=d[s]||[];const p=list.length?pickupLeg(S.day,s):{n:0};
-  let h=`<section class="shift ${s} ${S.mShift&&S.mShift!==s?'m-hide':''}"><div class="shift-h"><h3>${SH[s].label}<span class="t">${SH[s].time} · ${list.length} คน${list.some(r=>r.status!=='no')?` · กลับ ${list.filter(r=>r.back).length}/${list.filter(r=>r.status!=='no').length}`:''}</span></h3>
+  const list=d[s]||[];const p=list.length?pickupLeg(S.day,s):{n:0};const exL=list.filter(isEx),mainN=list.length-exL.length;let no=0;
+  let h=`<section class="shift ${s} ${S.mShift&&S.mShift!==s?'m-hide':''}"><div class="shift-h"><h3>${SH[s].label}<span class="t">${SH[s].time} · ${exL.length?`รถหลัก ${mainN} คน`:`${list.length} คน`}${list.some(r=>r.status!=='no')?` · กลับ ${list.filter(r=>r.back).length}/${list.filter(r=>r.status!=='no').length}`:''}</span></h3>
    <div class="btns"><button data-act="opt" data-shift="${s}" title="เรียงลำดับรับตามเส้นทางสั้นที่สุด">⟲ จัดลำดับ</button><button data-act="add" data-shift="${s}">+ เพิ่มคน</button></div></div>${routeBar(S.day,s)}<ol class="riders">`;
   if(!list.length)h+=`<li class="empty-row">ไม่มีคนในกะนี้ — กด “+ เพิ่มคน”</li>`;
-  list.forEach((r,i)=>{const et=p.n&&p.eta.get(r.name);const nll=r.status!=='no'&&!llOf(r);
-    h+=`<li class="rider st-${r.status||'none'} ${r.back?'back-on':''}"><span class="num">${i+1}</span>
+  list.forEach((r,i)=>{if(isEx(r))return;no++;const et=p.n&&p.eta.get(r.name);const nll=r.status!=='no'&&!llOf(r);
+    h+=`<li class="rider st-${r.status||'none'} ${r.back?'back-on':''}"><span class="num">${no}</span>
       <div class="who"><b>${esc(r.name)}</b>${r.team?`<span class="team">${esc(r.team)}</span>`:''}${r.ot?'<span class="otb">OT</span>':''}${et?`<span class="eta">${min2hm(et)}</span>`:''}${nll?'<span class="nopin">ไม่มีพิกัด</span>':''}
       <div class="meta">${esc(r.place||'—')}${r.phone?` · <a href="tel:${esc(r.phone.replace(/[^\d+]/g,''))}">${esc(r.phone)}</a>`:''}${r.note?` · <i>${esc(r.note)}</i>`:''}</div></div>
       <div class="acts">
@@ -590,7 +591,9 @@ function shiftCard(d,s){
         <button data-act="mv" data-d="1" data-shift="${s}" data-i="${i}" ${i===list.length-1?'disabled':''} aria-label="เลื่อนลง">↓</button>
         <button data-act="edit" data-shift="${s}" data-i="${i}">แก้ไข</button>
       </div></li>`});
-  return h+'</ol></section>';
+  h+='</ol>';
+  if(exL.length)h+=`<details class="exbox" style="margin:8px 10px 10px;padding:8px 12px;border:1px dashed #b9c2cc;border-radius:10px;font-size:14px"><summary style="cursor:pointer">🚐 ขึ้นรถเสริม ${exL.length} คน — ไม่ต้องรับ (ซ่อนจากรายชื่อรถหลัก)</summary><ol>${exL.map(r=>`<li>${esc(r.name)} <span class="hint">${esc(r.place||'')}</span></li>`).join('')}</ol><button style="margin-top:6px" data-act="exClear" data-shift="${s}">ย้ายทั้งหมดกลับรถหลัก</button></details>`;
+  return h+'</section>';
 }
 
 function monthSummary(){
@@ -1005,7 +1008,7 @@ async function doVanExport(){
   if(!dl){toast('หน้านี้ดาวน์โหลดไฟล์ไม่ได้ในมุมมองนี้');return}
   const days={};
   for(const k of Object.keys(S.days).sort()){const d=S.days[k];
-    const m=a=>(a||[]).map(r=>({name:r.name,phone:r.phone||'',place:r.place||'',team:r.team||'',ot:!!r.ot,status:r.status||'',back:!!r.back}));
+    const m=a=>(a||[]).filter(r=>!isEx(r)).map(r=>({name:r.name,phone:r.phone||'',place:r.place||'',team:r.team||'',ot:!!r.ot,status:r.status||'',back:!!r.back}));
     days[k]={morning:m(d.morning),night:m(d.night)}}
   const json=JSON.stringify({v:1,month:S.month,label:monthLabel(S.month),exported:new Date().toISOString(),days});
   try{await dl.save({filename:`tpac_van_${S.month}.json`,data:new Blob([json],{type:'application/json'})});toast('บันทึกแล้ว — ต่อ WiFi TPAC-VAN แล้วเปิด 192.168.4.1 เพื่ออัปโหลดเข้าจอ')}
@@ -1129,8 +1132,8 @@ function openFormSetup(fresh){
   let shift=S.mShift||((h=>h>=5&&h<17)(new Date().getHours())?'morning':'night');
   const F=formEff();
   const ro=k=>{const w=formLock(k);return w?` readonly style="background:var(--sunk);color:var(--muted)" title="${w==='สาย'?'ตามคนขับ/รถของสาย — แก้ที่หน้าบริษัท':'ใช้ร่วมทั้งบริษัท — แอดมินเป็นคนแก้'}"`:''};
-  const body=()=>{const L=d[shift]||[];const n=Math.min(F.defaultExtra,L.length);
-    return `<div class="field"><label>รายชื่อ — ติ๊ก = ขึ้นรถเสริม (เรียงตามลำดับรับ)</label><div class="pick" id="pick">${L.map((r,i)=>`<label class="${r.status==='no'?'x':''}"><input type="checkbox" data-i="${i}" ${i<n&&r.status!=='no'?'checked':''}><span>${i+1}. ${esc(r.name)}${r.ot?' <span class="otb">OT</span>':''}${r.status==='no'?' <span class="danger">(ไม่ขึ้น)</span>':''}<br><span class="hint">${esc(r.place)}</span></span><span class="tag">รถเสริม</span></label>`).join('')||'<div class="empty-row">ไม่มีคนในกะนี้</div>'}</div></div>
+  const body=()=>{const L=d[shift]||[];const n=Math.min(F.defaultExtra,L.length);const saved=L.some(isEx);const chk=(r,i)=>saved?isEx(r):i<n&&r.status!=='no';
+    return `<div class="field"><label>รายชื่อ — ติ๊ก = ขึ้นรถเสริม (เรียงตามลำดับรับ)</label><div class="pick" id="pick">${L.map((r,i)=>`<label class="${r.status==='no'?'x':''}"><input type="checkbox" data-i="${i}" ${chk(r,i)?'checked':''}><span>${i+1}. ${esc(r.name)}${r.ot?' <span class="otb">OT</span>':''}${r.status==='no'?' <span class="danger">(ไม่ขึ้น)</span>':''}<br><span class="hint">${esc(r.place)}</span></span><span class="tag">รถเสริม</span></label>`).join('')||'<div class="empty-row">ไม่มีคนในกะนี้</div>'}</div></div>
     <div style="display:flex;flex-wrap:wrap;gap:6px"><button type="button" id="q-first">${F.defaultExtra} คนแรก → รถเสริม</button><button type="button" id="q-none">ไม่ใช้รถเสริม</button></div>`};
   openSheet(`<h3>ทำใบขอรถ — วันที่ ${+S.day} ${esc(monthLabel(S.month))}</h3>
    <div class="shift-switch" style="display:flex" id="fshift">${['morning','night'].map(s=>`<button class="${s} ${s===shift?'on':''}" data-s="${s}">${SH[s].label} (${(d[s]||[]).length})</button>`).join('')}</div>
@@ -1171,6 +1174,8 @@ function openFormSetup(fresh){
       const extraIdx=new Set([...sh.querySelectorAll('#pick input:checked')].map(x=>+x.dataset.i));
       const keep=L.map((r,i)=>({r,i})).filter(o=>!(skip&&o.r.status==='no'));
       const extra=keep.filter(o=>extraIdx.has(o.i)).map(o=>o.r),main=keep.filter(o=>!extraIdx.has(o.i)).map(o=>o.r);
+      let mk=false;L.forEach((r,i)=>{const on=extraIdx.has(i);if(on!==isEx(r)){if(on)r.car='extra';else delete r.car;mk=true}});
+      if(mk)saveDay(S.day);   // คนที่ติ๊กรถเสริม → ซ่อนจากรายชื่อ/เส้นทาง/จอของรถหลัก
       closeSheet();showForm({day:S.day,shift,main,extra,ot:keep.map(o=>o.r).filter(r=>r.ot)});
     };
   });
@@ -1281,6 +1286,7 @@ document.addEventListener('click',e=>{
     case 'day': if(t.dataset.day){S.day=t.dataset.day;S.dayWant={m:S.month,d:S.day};render.scrolled=true;render()} break;
     case 'mshift': S.mShift=s;render();break;
     case 'form': openFormSetup();break;
+    case 'exClear':{const L=(d||{})[s]||[];L.forEach(r=>delete r.car);saveDay(S.day);toast('ย้ายกลับรถหลักแล้ว');break}
     case 'goto': S.day=t.dataset.day;S.dayWant={m:S.month,d:S.day};S.tab='day';render.scrolled=false;render();window.scrollTo({top:0});break;
     case 'st': if(d[s][i].status!==t.dataset.v){d[s][i].status=t.dataset.v;d[s][i].stAt=new Date().toISOString();saveDay(S.day)} break;
     case 'stClear': d[s][i].status='';d[s][i].stAt=new Date().toISOString();saveDay(S.day);break;
