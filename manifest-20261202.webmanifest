@@ -1,0 +1,27 @@
+{
+ "name": "TanKa ทันกะ",
+ "short_name": "TanKa",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#ffffff",
+ "theme_color": "#0f5c7a",
+ "icons": [
+  {
+   "src": "icon192-20261202.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icon512-20261202.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "icon512-maskable-20261202.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
